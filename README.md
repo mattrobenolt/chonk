@@ -43,7 +43,8 @@ from the auxv; on x86_64 the stub reads CPUID and XCR0 itself. Both arms of
 the entry are copied verbatim from Zig's own startup code, per architecture.
 
 Inferred AVX variants require XCR0 bits 1 and 2. AVX-512 variants also
-require bits 5, 6, and 7. The stub checks XSAVE and OSXSAVE before it
+require bits 5, 6, and 7, AMX variants require bits 17 and 18, and APX
+variants require bit 19. The stub checks XSAVE and OSXSAVE before it
 executes XGETBV. If either flag is absent, the XCR0 condition fails.
 
 One fat binary serves one architecture. The footer stores the ELF
@@ -194,8 +195,13 @@ The call does the rest:
 - It compiles one intermediate binary per CPU model. The intermediates
   never install, and their names come from the CPU models.
 - It infers the dispatch conditions from each target's feature delta over
-  the arch baseline. On x86_64, this covers the psABI level features: the
-  SSE4, AVX2, and AVX-512 families.
+  the arch baseline. On x86_64, this covers every CPUID feature in the
+  vocabulary: the psABI levels, the AVX-512 extensions, AMX, and the other
+  bits Zig names. On aarch64, each Zig target feature maps to its kernel
+  hwcap bit; bits Zig cannot name (PMULL, SHA1, SHA512, SVEI8MM, SVEBF16,
+  and others) stay explicit-only, as do opt-in extensions such as SSBS and
+  MTE that ordinary codegen does not emit. AES also implies PMULL because
+  Zig std's GHASH chooses PMULL whenever AES is enabled.
 - It compiles the freestanding stub into your build graph from source,
   always `ReleaseSmall` and stripped.
 - It packs everything in-process — the same module the CLI uses — and

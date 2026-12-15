@@ -38,28 +38,34 @@ fn inferMatches(arena: Allocator, target: Target) []const Match {
     switch (cpu.arch) {
         // One table read (pack.aarch64_table): wire form + Zig feature
         // together, comptime-uniqueness-checked. A bit with no Zig feature
-        // (pmull, sha1, ...) can not be inferred — explicit match only.
+        // (pmull, sha1, ...) can not be inferred directly — explicit match
+        // only, except for the AES/PMULL rule below.
         .aarch64 => {
             inline for (pack.aarch64_table) |e| {
                 if (e.feature) |feature| {
                     if (cpu.has(.aarch64, feature) and !baseline.has(.aarch64, feature)) {
-                        matches.append(arena, .{ .bit = e.bit }) catch @panic("OOM");
+                        appendBit(arena, &matches, e.bit);
                     }
                 }
+            }
+            // Zig std's GHASH selects PMULL whenever the target has AES,
+            // but Zig has no feature tag for PMULL. A payload built with
+            // AES can therefore contain PMULL; require the bit with AES.
+            if (cpu.has(.aarch64, .aes) and !baseline.has(.aarch64, .aes)) {
+                appendBit(arena, &matches, .pmull);
             }
         },
         .x86_64 => {
             inline for (pack.x86_table) |e| {
                 if (cpu.has(.x86, e.feature) and !baseline.has(.x86, e.feature)) {
-                    matches.append(arena, .{ .cpuid = e.cpuid }) catch @panic("OOM");
+                    appendCpuid(arena, &matches, e.cpuid);
                 }
             }
-            const state_mask: u64 = if (cpu.has(.x86, .avx512f))
-                x86_probe.avx512_state
-            else if (cpu.has(.x86, .avx))
-                x86_probe.avx_state
-            else
-                0;
+            var state_mask: u64 = 0;
+            if (cpu.has(.x86, .avx)) state_mask |= x86_probe.avx_state;
+            if (cpu.has(.x86, .avx512f)) state_mask |= x86_probe.avx512_state;
+            if (cpu.has(.x86, .amx_tile)) state_mask |= x86_probe.amx_state;
+            if (cpu.has(.x86, .egpr)) state_mask |= x86_probe.apx_state;
             if (state_mask != 0) {
                 matches.append(arena, .{
                     .source = .xcr0,
@@ -71,6 +77,27 @@ fn inferMatches(arena: Allocator, target: Target) []const Match {
         else => @panic("chonk.addExecutable: unsupported arch (aarch64, x86_64)"),
     }
     return matches.toOwnedSlice(arena) catch @panic("OOM");
+}
+
+/// Several Zig features can share one CPUID bit (the APX tags all come from
+/// CPUID.7.1:EDX[21]). The condition blob carries the bit once.
+fn appendCpuid(arena: Allocator, matches: *std.ArrayList(Match), cpuid: pack.Cpuid) void {
+    for (matches.items) |m| {
+        if (m.cpuid) |existing| {
+            if (existing.leaf == cpuid.leaf and existing.subleaf == cpuid.subleaf and
+                existing.register == cpuid.register and existing.bit == cpuid.bit) return;
+        }
+    }
+    matches.append(arena, .{ .cpuid = cpuid }) catch @panic("OOM");
+}
+
+fn appendBit(arena: Allocator, matches: *std.ArrayList(Match), bit: Bit) void {
+    for (matches.items) |m| {
+        if (m.bit) |existing| {
+            if (existing == bit) return;
+        }
+    }
+    matches.append(arena, .{ .bit = bit }) catch @panic("OOM");
 }
 
 /// The fallback target: identical to the arch baseline. `.{ .target = .{} }`
@@ -581,4 +608,122 @@ test "x86 inference requires the OS state for each psABI vector tier" {
         try testing.expectEqual(expected_count, state_count);
         try testing.expectEqual(expected_count, xsave_count);
     }
+}
+
+fn hasBitMatch(matches: []const Match, bit: Bit) bool {
+    for (matches) |m| {
+        if (m.bit) |b| {
+            if (b == bit) return true;
+        }
+    }
+    return false;
+}
+
+fn hasCpuidMatch(
+    matches: []const Match,
+    leaf: u32,
+    subleaf: u32,
+    register: pack.Cpuid.Register,
+    bit: u5,
+) bool {
+    for (matches) |m| {
+        if (m.cpuid) |c| {
+            if (c.leaf == leaf and c.subleaf == subleaf and
+                c.register == register and c.bit == bit) return true;
+        }
+    }
+    return false;
+}
+
+test "x86 inference covers extensions beyond the psABI tiers" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    const spr = try resolveTargetQuery(testing.io, .{
+        .cpu_arch = .x86_64,
+        .os_tag = .linux,
+        .cpu_model = .{ .explicit = &x86.cpu.sapphirerapids },
+    });
+    const matches = inferMatches(arena, spr);
+    // SSE3 is psABI v2, not v3; the old table skipped it entirely.
+    try testing.expect(hasCpuidMatch(matches, 1, 0, .ecx, 0));
+    try testing.expect(hasCpuidMatch(matches, 1, 0, .ecx, 1)); // pclmul
+    try testing.expect(hasCpuidMatch(matches, 7, 0, .ebx, 29)); // sha
+    try testing.expect(hasCpuidMatch(matches, 7, 0, .ecx, 1)); // avx512vbmi
+    try testing.expect(hasCpuidMatch(matches, 7, 0, .ecx, 8)); // gfni
+    try testing.expect(hasCpuidMatch(matches, 7, 0, .ecx, 9)); // vaes
+    try testing.expect(hasCpuidMatch(matches, 7, 0, .ecx, 10)); // vpclmulqdq
+    try testing.expect(hasCpuidMatch(matches, 7, 0, .ecx, 11)); // avx512vnni
+    try testing.expect(hasCpuidMatch(matches, 7, 0, .edx, 24)); // amx_tile
+    try testing.expect(hasCpuidMatch(matches, 7, 1, .eax, 4)); // avxvnni
+    try testing.expect(hasCpuidMatch(matches, 7, 1, .eax, 5)); // avx512bf16
+
+    var xcr0_mask: ?u64 = null;
+    for (matches) |m| {
+        if (m.source == .xcr0) xcr0_mask = m.mask;
+    }
+    try testing.expectEqual(@as(?u64, x86_probe.avx512_state | x86_probe.amx_state), xcr0_mask);
+
+    // The APX tags share one CPUID bit; inference must emit it once.
+    const dpr = try resolveTargetQuery(testing.io, .{
+        .cpu_arch = .x86_64,
+        .os_tag = .linux,
+        .cpu_model = .{ .explicit = &x86.cpu.diamondrapids },
+    });
+    const dmatches = inferMatches(arena, dpr);
+    var apx_count: u32 = 0;
+    var apx_state = false;
+    for (dmatches) |m| {
+        if (m.cpuid) |c| {
+            if (c.leaf == 7 and c.subleaf == 1 and
+                c.register == .edx and c.bit == 21) apx_count += 1;
+        }
+        if (m.source == .xcr0 and (m.mask.? & x86_probe.apx_state) == x86_probe.apx_state) {
+            apx_state = true;
+        }
+    }
+    try testing.expectEqual(@as(u32, 1), apx_count);
+    try testing.expect(apx_state);
+}
+
+test "aarch64 inference maps SVE base features and adds PMULL with AES" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // Zig models enable the base .sve_bitperm tag, not the .sve2_bitperm
+    // shorthand; the old mapping missed it.
+    const v2 = try resolveTargetQuery(testing.io, .{
+        .cpu_arch = .aarch64,
+        .os_tag = .linux,
+        .cpu_model = .{ .explicit = &aarch64.cpu.neoverse_v2 },
+    });
+    const v2m = inferMatches(arena, v2);
+    try testing.expect(hasBitMatch(v2m, .svebitperm));
+    try testing.expect(hasBitMatch(v2m, .sve2));
+    try testing.expect(hasBitMatch(v2m, .asimdfhm));
+    try testing.expect(hasBitMatch(v2m, .fphp));
+    try testing.expect(hasBitMatch(v2m, .asimdhp));
+    try testing.expect(hasBitMatch(v2m, .lrcpc));
+    try testing.expect(hasBitMatch(v2m, .ilrcpc));
+    try testing.expect(hasBitMatch(v2m, .rng));
+    try testing.expect(hasBitMatch(v2m, .bti));
+    // SSBS and MTE are opt-in/vocabulary-only; requiring them would drop a
+    // virtualized V3 that hides them to the generic fallback.
+    try testing.expect(!hasBitMatch(v2m, .ssbs));
+    try testing.expect(!hasBitMatch(v2m, .mte));
+
+    // Zig std's GHASH picks PMULL when AES is enabled, so AES implies it.
+    const n1 = try resolveTargetQuery(testing.io, .{
+        .cpu_arch = .aarch64,
+        .os_tag = .linux,
+        .cpu_model = .{ .explicit = &aarch64.cpu.neoverse_n1 },
+    });
+    const n1m = inferMatches(arena, n1);
+    try testing.expect(hasBitMatch(n1m, .aes));
+    try testing.expect(hasBitMatch(n1m, .pmull));
+    try testing.expect(hasBitMatch(n1m, .fphp));
+    try testing.expect(!hasBitMatch(n1m, .sve));
+    try testing.expect(!hasBitMatch(n1m, .svebitperm));
 }

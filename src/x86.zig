@@ -5,8 +5,11 @@ const assert = std.debug.assert;
 const testing = std.testing;
 
 // Intel SDM: XCR0 bits 1/2 enable SSE/YMM. Bits 5/6/7 enable AVX-512 state.
+// Bits 17/18 enable AMX state (tilecfg and tiledata); bit 19 enables APX.
 pub const avx_state: u64 = (1 << 1) | (1 << 2);
 pub const avx512_state: u64 = avx_state | (1 << 5) | (1 << 6) | (1 << 7);
+pub const amx_state: u64 = (1 << 17) | (1 << 18);
+pub const apx_state: u64 = 1 << 19;
 const xsave_osxsave: u32 = (1 << 26) | (1 << 27);
 
 pub const CpuidResult = struct {

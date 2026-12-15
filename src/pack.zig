@@ -152,35 +152,133 @@ pub const X86Entry = struct {
     cpuid: Cpuid,
 };
 
-/// The one x86_64 table: the psABI-level-defining set (x86-64 v2/v3/v4).
+/// The one x86_64 table: every CPUID-advertised feature Zig names. The
+/// first block is the psABI levels (x86-64 v2/v3/v4); the rest are the
+/// extensions a model such as sapphirerapids or znver4 enables. Locations
+/// follow the Intel SDM / AMD APM and match the detector in baskingspot/arch.
 pub const x86_table = [_]X86Entry{
     // CPUID.1H:ECX
+    .{ .feature = .sse3, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 0 } },
+    .{ .feature = .pclmul, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 1 } },
     .{ .feature = .ssse3, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 9 } },
+    .{ .feature = .fma, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 12 } },
     .{ .feature = .cx16, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 13 } },
     .{ .feature = .sse4_1, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 19 } },
     .{ .feature = .sse4_2, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 20 } },
-    .{ .feature = .fma, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 12 } },
     .{ .feature = .movbe, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 22 } },
     .{ .feature = .popcnt, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 23 } },
     .{ .feature = .aes, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 25 } },
     .{ .feature = .xsave, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 26 } },
     .{ .feature = .avx, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 28 } },
     .{ .feature = .f16c, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 29 } },
+    .{ .feature = .rdrnd, .cpuid = .{ .leaf = 1, .register = .ecx, .bit = 30 } },
     // CPUID.7H.0H:EBX
+    .{ .feature = .fsgsbase, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 0 } },
     .{ .feature = .bmi, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 3 } },
     .{ .feature = .avx2, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 5 } },
     .{ .feature = .bmi2, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 8 } },
+    .{ .feature = .rtm, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 11 } },
     .{ .feature = .avx512f, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 16 } },
     .{ .feature = .avx512dq, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 17 } },
+    .{ .feature = .rdseed, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 18 } },
+    .{ .feature = .adx, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 19 } },
+    .{ .feature = .avx512ifma, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 21 } },
+    .{ .feature = .clflushopt, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 23 } },
+    .{ .feature = .clwb, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 24 } },
     .{ .feature = .avx512cd, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 28 } },
+    .{ .feature = .sha, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 29 } },
     .{ .feature = .avx512bw, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 30 } },
     .{ .feature = .avx512vl, .cpuid = .{ .leaf = 7, .register = .ebx, .bit = 31 } },
+    // CPUID.7H.0H:ECX
+    .{ .feature = .avx512vbmi, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 1 } },
+    .{ .feature = .pku, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 4 } },
+    .{ .feature = .waitpkg, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 5 } },
+    .{ .feature = .avx512vbmi2, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 6 } },
+    .{ .feature = .shstk, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 7 } },
+    .{ .feature = .gfni, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 8 } },
+    .{ .feature = .vaes, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 9 } },
+    .{ .feature = .vpclmulqdq, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 10 } },
+    .{ .feature = .avx512vnni, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 11 } },
+    .{ .feature = .avx512bitalg, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 12 } },
+    .{ .feature = .avx512vpopcntdq, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 14 } },
+    .{ .feature = .rdpid, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 22 } },
+    .{ .feature = .kl, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 23 } },
+    .{ .feature = .cldemote, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 25 } },
+    .{ .feature = .movdiri, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 27 } },
+    .{ .feature = .movdir64b, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 28 } },
+    .{ .feature = .enqcmd, .cpuid = .{ .leaf = 7, .register = .ecx, .bit = 29 } },
+    // CPUID.7H.0H:EDX
+    .{ .feature = .uintr, .cpuid = .{ .leaf = 7, .register = .edx, .bit = 5 } },
+    .{ .feature = .avx512vp2intersect, .cpuid = .{ .leaf = 7, .register = .edx, .bit = 8 } },
+    .{ .feature = .serialize, .cpuid = .{ .leaf = 7, .register = .edx, .bit = 14 } },
+    .{ .feature = .tsxldtrk, .cpuid = .{ .leaf = 7, .register = .edx, .bit = 16 } },
+    .{ .feature = .pconfig, .cpuid = .{ .leaf = 7, .register = .edx, .bit = 18 } },
+    .{ .feature = .amx_bf16, .cpuid = .{ .leaf = 7, .register = .edx, .bit = 22 } },
+    .{ .feature = .avx512fp16, .cpuid = .{ .leaf = 7, .register = .edx, .bit = 23 } },
+    .{ .feature = .amx_tile, .cpuid = .{ .leaf = 7, .register = .edx, .bit = 24 } },
+    .{ .feature = .amx_int8, .cpuid = .{ .leaf = 7, .register = .edx, .bit = 25 } },
+    // CPUID.7H.1H:EAX
+    .{ .feature = .sha512, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 0 } },
+    .{ .feature = .sm3, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 1 } },
+    .{ .feature = .sm4, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 2 } },
+    .{ .feature = .raoint, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 3 } },
+    .{ .feature = .avxvnni, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 4 } },
+    .{ .feature = .avx512bf16, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 5 } },
+    .{ .feature = .cmpccxadd, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 7 } },
+    .{ .feature = .amx_fp16, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 21 } },
+    .{ .feature = .hreset, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 22 } },
+    .{ .feature = .avxifma, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .eax, .bit = 23 } },
+    // CPUID.7H.1H:EDX
+    .{ .feature = .avxvnniint8, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 4 } },
+    .{ .feature = .avxneconvert, .cpuid = .{
+        .leaf = 7,
+        .subleaf = 1,
+        .register = .edx,
+        .bit = 5,
+    } },
+    .{ .feature = .amx_complex, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 8 } },
+    .{ .feature = .avxvnniint16, .cpuid = .{
+        .leaf = 7,
+        .subleaf = 1,
+        .register = .edx,
+        .bit = 10,
+    } },
+    .{ .feature = .prefetchi, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 14 } },
+    .{ .feature = .usermsr, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 15 } },
+    // CPUID.7H.1H:EDX[21] (APX_F) enables every APX tag. Inference adds
+    // one condition for the shared bit.
+    .{ .feature = .egpr, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 21 } },
+    .{ .feature = .push2pop2, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 21 } },
+    .{ .feature = .ppx, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 21 } },
+    .{ .feature = .ndd, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 21 } },
+    .{ .feature = .ccmp, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 21 } },
+    .{ .feature = .nf, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 21 } },
+    .{ .feature = .cf, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 21 } },
+    .{ .feature = .zu, .cpuid = .{ .leaf = 7, .subleaf = 1, .register = .edx, .bit = 21 } },
     // CPUID.80000001H:ECX
     .{ .feature = .sahf, .cpuid = .{ .leaf = 0x8000_0001, .register = .ecx, .bit = 0 } },
     .{ .feature = .lzcnt, .cpuid = .{ .leaf = 0x8000_0001, .register = .ecx, .bit = 5 } },
+    .{ .feature = .sse4a, .cpuid = .{ .leaf = 0x8000_0001, .register = .ecx, .bit = 6 } },
+    .{ .feature = .prfchw, .cpuid = .{ .leaf = 0x8000_0001, .register = .ecx, .bit = 8 } },
+    .{ .feature = .xop, .cpuid = .{ .leaf = 0x8000_0001, .register = .ecx, .bit = 11 } },
+    .{ .feature = .fma4, .cpuid = .{ .leaf = 0x8000_0001, .register = .ecx, .bit = 16 } },
+    .{ .feature = .tbm, .cpuid = .{ .leaf = 0x8000_0001, .register = .ecx, .bit = 21 } },
+    // CPUID.80000008H:EBX
+    .{ .feature = .clzero, .cpuid = .{ .leaf = 0x8000_0008, .register = .ebx, .bit = 0 } },
+    .{ .feature = .rdpru, .cpuid = .{ .leaf = 0x8000_0008, .register = .ebx, .bit = 4 } },
+    .{ .feature = .wbnoinvd, .cpuid = .{ .leaf = 0x8000_0008, .register = .ebx, .bit = 9 } },
+    // CPUID.0DH.1H:EAX
+    .{ .feature = .xsaveopt, .cpuid = .{ .leaf = 0xD, .subleaf = 1, .register = .eax, .bit = 0 } },
+    .{ .feature = .xsavec, .cpuid = .{ .leaf = 0xD, .subleaf = 1, .register = .eax, .bit = 1 } },
+    .{ .feature = .xsaves, .cpuid = .{ .leaf = 0xD, .subleaf = 1, .register = .eax, .bit = 3 } },
+    // CPUID.14H.0H:EBX
+    .{ .feature = .ptwrite, .cpuid = .{ .leaf = 0x14, .register = .ebx, .bit = 4 } },
+    // CPUID.19H.0H:EBX
+    .{ .feature = .widekl, .cpuid = .{ .leaf = 0x19, .register = .ebx, .bit = 2 } },
 };
 
 comptime {
+    @setEvalBranchQuota(100_000);
     for (x86_table, 0..) |a, i| {
         for (x86_table[i + 1 ..]) |b| {
             assert(a.feature != b.feature);
@@ -200,7 +298,7 @@ comptime {
 /// knows. The wire positions and Zig feature mappings live in
 /// `aarch64_table`, one entry per tag, checked at comptime.
 pub const Bit = enum {
-    // The base HWCAP word (#2): the pre-SVE tiers.
+    // The base HWCAP word: the pre-SVE tiers and the v8.x feature bits.
     asimd,
     aes,
     pmull,
@@ -208,28 +306,61 @@ pub const Bit = enum {
     sha2,
     crc32,
     atomics,
+    fphp,
+    asimdhp,
     asimdrdm,
+    jscvt,
     fcma,
+    lrcpc,
     dcpop,
     sha3,
     sm3,
     sm4,
     asimddp,
     sha512,
+    sve,
+    asimdfhm,
+    dit,
+    ilrcpc,
+    flagm,
+    ssbs,
+    sb,
+    paca,
+    pacg,
+    gcs,
+    cmpbr,
+    fprcvt,
+    svebfscale,
+    sve2p2,
+    sme2p2,
 
     // The SVE era: the HWCAP2 word plus SVE itself.
-    sve,
     sve2,
     sveaes,
     svepmull,
     svebitperm,
     svesha3,
     svesm4,
+    rng,
+    bti,
+    mte,
     svei8mm,
     svebf16,
     i8mm,
     bf16,
     sme,
+    wfxt,
+    cssc,
+    sve2p1,
+    sme2,
+    sme2p1,
+    mops,
+    hbc,
+    sveb16b16,
+    rcpc3,
+    lse128,
+    lut,
+    faminmax,
 };
 
 /// One aarch64 vocabulary entry: the kernel wire form AND the Zig target
@@ -260,31 +391,76 @@ pub const aarch64_table = [_]Aarch64Entry{
     .{ .bit = .sha2, .source = .hwcap, .mask = 1 << 6, .feature = .sha2 },
     .{ .bit = .crc32, .source = .hwcap, .mask = 1 << 7, .feature = .crc },
     .{ .bit = .atomics, .source = .hwcap, .mask = 1 << 8, .feature = .lse },
+    // Zig names FEAT_FP16 as one feature; the kernel splits scalar and
+    // vector into two hwcap bits, so both conditions are required.
+    .{ .bit = .fphp, .source = .hwcap, .mask = 1 << 9, .feature = .fullfp16 },
+    .{ .bit = .asimdhp, .source = .hwcap, .mask = 1 << 10, .feature = .fullfp16 },
     .{ .bit = .asimdrdm, .source = .hwcap, .mask = 1 << 12, .feature = .rdm },
+    .{ .bit = .jscvt, .source = .hwcap, .mask = 1 << 13, .feature = .jsconv },
     .{ .bit = .fcma, .source = .hwcap, .mask = 1 << 14, .feature = null },
+    .{ .bit = .lrcpc, .source = .hwcap, .mask = 1 << 15, .feature = .rcpc },
     .{ .bit = .dcpop, .source = .hwcap, .mask = 1 << 16, .feature = null },
     .{ .bit = .sha3, .source = .hwcap, .mask = 1 << 17, .feature = .sha3 },
     .{ .bit = .sm3, .source = .hwcap, .mask = 1 << 18, .feature = null },
     .{ .bit = .sm4, .source = .hwcap, .mask = 1 << 19, .feature = .sm4 },
     .{ .bit = .asimddp, .source = .hwcap, .mask = 1 << 20, .feature = .dotprod },
     .{ .bit = .sha512, .source = .hwcap, .mask = 1 << 21, .feature = null },
-
     .{ .bit = .sve, .source = .hwcap, .mask = 1 << 22, .feature = .sve },
+    .{ .bit = .asimdfhm, .source = .hwcap, .mask = 1 << 23, .feature = .fp16fml },
+    .{ .bit = .dit, .source = .hwcap, .mask = 1 << 24, .feature = .dit },
+    .{ .bit = .ilrcpc, .source = .hwcap, .mask = 1 << 26, .feature = .rcpc_immo },
+    .{ .bit = .flagm, .source = .hwcap, .mask = 1 << 27, .feature = .flagm },
+    // SSBS is a PSTATE/speculation property and MTE is an opt-in memory
+    // tagging extension; neither changes ordinary codegen, and virtualized
+    // hosts hide them. Requiring them would dump a V3 host to generic, so
+    // they stay vocabulary-only: add an explicit match if a payload uses
+    // them.
+    .{ .bit = .ssbs, .source = .hwcap, .mask = 1 << 28, .feature = null },
+    .{ .bit = .sb, .source = .hwcap, .mask = 1 << 29, .feature = .sb },
+    .{ .bit = .paca, .source = .hwcap, .mask = 1 << 30, .feature = .pauth },
+    .{ .bit = .pacg, .source = .hwcap, .mask = 1 << 31, .feature = .pauth },
+    .{ .bit = .gcs, .source = .hwcap, .mask = 1 << 32, .feature = .gcs },
+    .{ .bit = .cmpbr, .source = .hwcap, .mask = 1 << 33, .feature = .cmpbr },
+    .{ .bit = .fprcvt, .source = .hwcap, .mask = 1 << 34, .feature = .fprcvt },
+    .{ .bit = .svebfscale, .source = .hwcap, .mask = 1 << 40, .feature = .sve_bfscale },
+    .{ .bit = .sve2p2, .source = .hwcap, .mask = 1 << 41, .feature = .sve2p2 },
+    .{ .bit = .sme2p2, .source = .hwcap, .mask = 1 << 42, .feature = .sme2p2 },
+
     .{ .bit = .sve2, .source = .hwcap2, .mask = 1 << 1, .feature = .sve2 },
-    .{ .bit = .sveaes, .source = .hwcap2, .mask = 1 << 2, .feature = .sve2_aes },
+    // Map the SVE2-era bits to the base SVE feature tags. Zig's sve2_aes,
+    // sve2_bitperm, sve2_sha3, and sve2_sm4 are shorthands that depend on
+    // the sve_* tags; a model that enables only the base tag would
+    // otherwise infer no condition.
+    .{ .bit = .sveaes, .source = .hwcap2, .mask = 1 << 2, .feature = .sve_aes },
     .{ .bit = .svepmull, .source = .hwcap2, .mask = 1 << 3, .feature = null },
-    .{ .bit = .svebitperm, .source = .hwcap2, .mask = 1 << 4, .feature = .sve2_bitperm },
-    .{ .bit = .svesha3, .source = .hwcap2, .mask = 1 << 5, .feature = .sve2_sha3 },
-    .{ .bit = .svesm4, .source = .hwcap2, .mask = 1 << 6, .feature = .sve2_sm4 },
+    .{ .bit = .svebitperm, .source = .hwcap2, .mask = 1 << 4, .feature = .sve_bitperm },
+    .{ .bit = .svesha3, .source = .hwcap2, .mask = 1 << 5, .feature = .sve_sha3 },
+    .{ .bit = .svesm4, .source = .hwcap2, .mask = 1 << 6, .feature = .sve_sm4 },
     .{ .bit = .svei8mm, .source = .hwcap2, .mask = 1 << 9, .feature = null },
     .{ .bit = .svebf16, .source = .hwcap2, .mask = 1 << 12, .feature = null },
     .{ .bit = .i8mm, .source = .hwcap2, .mask = 1 << 13, .feature = .i8mm },
     .{ .bit = .bf16, .source = .hwcap2, .mask = 1 << 14, .feature = .bf16 },
+    .{ .bit = .rng, .source = .hwcap2, .mask = 1 << 16, .feature = .rand },
+    .{ .bit = .bti, .source = .hwcap2, .mask = 1 << 17, .feature = .bti },
+    .{ .bit = .mte, .source = .hwcap2, .mask = 1 << 18, .feature = null },
     .{ .bit = .sme, .source = .hwcap2, .mask = 1 << 23, .feature = .sme },
+    .{ .bit = .wfxt, .source = .hwcap2, .mask = 1 << 31, .feature = .wfxt },
+    .{ .bit = .cssc, .source = .hwcap2, .mask = 1 << 34, .feature = .cssc },
+    .{ .bit = .sve2p1, .source = .hwcap2, .mask = 1 << 36, .feature = .sve2p1 },
+    .{ .bit = .sme2, .source = .hwcap2, .mask = 1 << 37, .feature = .sme2 },
+    .{ .bit = .sme2p1, .source = .hwcap2, .mask = 1 << 38, .feature = .sme2p1 },
+    .{ .bit = .mops, .source = .hwcap2, .mask = 1 << 43, .feature = .mops },
+    .{ .bit = .hbc, .source = .hwcap2, .mask = 1 << 44, .feature = .hbc },
+    .{ .bit = .sveb16b16, .source = .hwcap2, .mask = 1 << 45, .feature = .sve_b16b16 },
+    .{ .bit = .rcpc3, .source = .hwcap2, .mask = 1 << 46, .feature = .rcpc3 },
+    .{ .bit = .lse128, .source = .hwcap2, .mask = 1 << 47, .feature = .lse128 },
+    .{ .bit = .lut, .source = .hwcap2, .mask = 1 << 49, .feature = .lut },
+    .{ .bit = .faminmax, .source = .hwcap2, .mask = 1 << 50, .feature = .faminmax },
 };
 
 comptime {
     // Every Bit tag: exactly one table entry.
+    @setEvalBranchQuota(100_000);
     assert(aarch64_table.len == std.enums.values(Bit).len);
     for (aarch64_table, 0..) |a, i| {
         for (aarch64_table[i + 1 ..]) |b| {

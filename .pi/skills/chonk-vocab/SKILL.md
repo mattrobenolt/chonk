@@ -16,8 +16,8 @@ read the same tables.
 | Data | Source | How to check |
 |---|---|---|
 | Kernel hwcap bit positions | `arch/arm64/include/uapi/asm/hwcap.h` (torvalds/linux master) | `webfetch https://raw.githubusercontent.com/torvalds/linux/master/arch/arm64/include/uapi/asm/hwcap.h` — every table `mask` must match a `#define HWCAP*_XXX (1 << n)` in it |
-| CPUID leaf/subleaf/register/bit | x86-64 psABI level definitions + Intel SDM | cross-check the level tables; verify live with `qemu-x86_64 -strace` (sendfile size identifies the selected payload) |
-| Zig feature names + CPU models | the PINNED toolchain's `std/Target/aarch64.zig` / `x86.zig` | `STD=$(zig env ... .std_dir)` then grep — model lists live in `pub const cpu = struct`, features in the top enum. NEVER trust training data for feature tag names (crc32→`.crc`, atomics→`.lse`, asimddp→`.dotprod`, sm4→`.sm4`; and Zig genuinely has NO features for pmull, sha1, fcma, dcpop, sm3, sha512, svepmull, svei8mm, svebf16) |
+| CPUID leaf/subleaf/register/bit | x86-64 psABI level definitions + Intel SDM + AMD APM; cross-check `baskingspot/arch` `src/x86.zig` | every x86_table row mirrors the detector's leaf/subleaf/register/bit; verify live with `qemu-x86_64 -strace` (sendfile size identifies the selected payload) |
+| Zig feature names + CPU models | the PINNED toolchain's `std/Target/aarch64.zig` / `x86.zig` | `STD=$(zig env ... .std_dir)` then grep — model lists live in `pub const cpu = struct`, features in the top enum. NEVER trust training data for feature tag names (crc32→`.crc`, atomics→`.lse`, asimddp→`.dotprod`, sm4→`.sm4`; and Zig genuinely has NO features for pmull, sha1, fcma, dcpop, sm3, sha512, svepmull, svei8mm, svebf16). Map SVE2-era hwcap bits to the base `.sve_aes`, `.sve_bitperm`, `.sve_sha3`, `.sve_sm4` tags, not the `.sve2_*` shorthands: the shorthands depend on the base tags, and models may enable only the base tag. |
 | What real silicon advertises | live auxv | a static dumper (getauxval + mrs — see the rig below); NOTE: LD_SHOW_AUXV=1 via a dynamic binary under qemu lies (host-loader artifact) |
 | MIDR part numbers | the silicon's TRM, or a live `mrs` dump | live values: V1 0xd40, N1 0xd0c, V3 0xd84, Cortex-A72 0xd08 (verified); V2 0xd4f from Arm docs — VERIFY before relying |
 
@@ -46,9 +46,9 @@ aarch64 — examples/consumer carries the full ladder; every tier verified:
 | Model | Cloud | Separator (conditions) |
 |---|---|---|
 | neoverse_v3 | AWS Graviton5 | Inferred ISA checks plus `extra_match = &.{midrPart(0x41, 0xd84)}`. MIDR alone does not establish ISA support. |
-| neoverse_v2 | AWS Graviton4, GCP Axion | inferred: sve2 family (sve, sve2, crc32, atomics, asimdrdm, asimddp, i8mm, bf16) |
+| neoverse_v2 | AWS Graviton4, GCP Axion | inferred: sve2 family (sve, sve2, svebitperm, crc32, atomics, asimdrdm, asimddp, i8mm, bf16) plus fp16/jscvt/rcpc/ilrcpc/pauth/v8.x bits |
 | neoverse_v1 | AWS Graviton3 | inferred: sve + crypto (aes, sha2, crc32, atomics, asimdrdm, sha3, sm4, asimddp, sve, i8mm, bf16) — qemu's v1 model omits i8mm/bf16, so under qemu it falls to N1 (conservative, correct); real Graviton3 advertises them |
-| neoverse_n1 | AWS Graviton2, Azure Cobalt 100, Ampere Altra (GCP T2A, Oracle) | inferred: base-word crypto (aes, sha2, crc32, atomics, asimdrdm, asimddp) |
+| neoverse_n1 | AWS Graviton2, Azure Cobalt 100, Ampere Altra (GCP T2A, Oracle) | inferred: base-word crypto (aes, pmull, sha2, crc32, atomics, asimdrdm, asimddp) plus fp16/lrcpc bits |
 | baseline (fallback) | AWS Graviton1 (Cortex-A72) + any v8.0 | appended automatically |
 
 x86_64: psABI tiers — v4 (AVX-512: Intel Cascade Lake+ incl. Sapphire/
@@ -93,8 +93,17 @@ or `boot.binfmt.emulatedSystems = [ "x86_64-linux" ]` (Matt's system config).
 
 Format version 2 adds `Source.xcr0 = 4`. The stub checks XSAVE and OSXSAVE
 before XGETBV. Inferred AVX variants require XCR0 mask `0x6`. AVX-512
-variants require mask `0xe6`. `src/x86.zig` defines the masks and tests
-incomplete state with synthetic probes.
+variants require mask `0xe6`. AMX variants add bits 17 and 18 (`0x60000`),
+and APX variants add bit 19 (`0x80000`). `src/x86.zig` defines the masks
+and tests incomplete state with synthetic probes.
+
+AES inference also adds PMULL: Zig std's GHASH picks PMULL whenever the
+target has AES, but Zig has no PMULL feature tag. ILRCPC maps to Zig
+`.rcpc_immo`; LLVM emits `ldapur`/`stlur` for ordinary code when it is
+enabled. The APX tags share one CPUID bit (APX_F = CPUID.7.1:EDX[21]);
+`inferMatches` emits each CPUID bit once. SSBS and MTE have `feature = null`
+(opt-in / no ordinary codegen): requiring them drops a virtualized V3 that
+hides them to generic, so a payload using them must add an explicit match.
 
 A nonempty `TargetSpec.match` replaces inference. It must include every
 required ISA condition. `extra_match` supplements inference or the explicit
@@ -113,3 +122,18 @@ match. Use `extra_match` for a MIDR tiebreak.
   stronger tier's BINARY to the weaker machine. Check with `chonk inspect`
   before shipping a ladder — identical condition lists on adjacent tiers is
   a bug unless the top tier carries a midrPart tiebreak.
+- x86_table skipped SSE3 (CPUID.1:ECX[0]) and most model-specific extensions
+  (AVX-512 VBMI/VNNI, AMX, GFNI, VAES, VPCLMULQDQ, PCLMUL, SHA). A payload
+  built for sapphirerapids could emit them with no condition checking them.
+  The table now covers every CPUID-advertised feature Zig names.
+- The SVE2-era mapping used `.sve2_*` shorthand tags; neoverse_v2 enables
+  only `.sve_bitperm`, so the svebitperm condition disappeared. Fixed to the
+  base `.sve_*` tags.
+- AES without PMULL: Zig std's GHASH uses PMULL whenever AES is enabled;
+  inference now adds PMULL with AES so a host with AES but no PMULL cannot
+  match an AES payload that may contain PMULL.
+- ILRCPC was unmapped; neoverse_v1/v2/v3 payloads emit `stlur`/`ldapur`
+  (`ldapur` seen in v1), which require HWCAP_ILRCPC (Zig `.rcpc_immo`).
+- Inferring every model feature (SSBS, MTE) made the native Neoverse-V3
+  host -- which hides them -- dispatch to generic. Opt-in extensions stay
+  vocabulary-only; only features that ordinary codegen emits are inferred.
