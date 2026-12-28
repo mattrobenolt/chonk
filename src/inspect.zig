@@ -8,10 +8,11 @@
 const std = @import("std");
 const Io = std.Io;
 const mem = std.mem;
-const testing = std.testing;
 const Allocator = mem.Allocator;
+const testing = std.testing;
 
 const cli = @import("cli");
+
 const format = @import("format.zig");
 const pack = @import("pack.zig");
 const stdio = @import("stdio.zig");

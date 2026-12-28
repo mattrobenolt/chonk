@@ -2,8 +2,10 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
-    mattware = {
-      url = "github:mattrobenolt/nixpkgs";
+    # The Zig toolchain, selected by build.zig.zon: the compiler, zls,
+    # ziglint, and zigdoc.
+    baskingspot = {
+      url = "github:baskingspot/nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -12,7 +14,7 @@
     inputs@{
       flake-parts,
       nixpkgs,
-      mattware,
+      baskingspot,
       ...
     }:
     flake-parts.lib.mkFlake { inherit inputs; } {
@@ -26,18 +28,18 @@
         let
           pkgs = import nixpkgs {
             inherit system;
-            overlays = [ mattware.overlays.default ];
+            overlays = [ baskingspot.overlays.default ];
           };
+          # The floor in build.zig.zon picks the release line, and the newest
+          # patch in it is the compiler.
+          toolchain = pkgs.zig-bin.fromBuildZon ./build.zig.zon;
         in
         {
           formatter = pkgs.nixfmt-tree;
 
           devShells.default = pkgs.mkShell {
             packages = with pkgs; [
-              zig_0_17
-              zls_0_17
-              ziglint
-              zigdoc
+              toolchain.complete
               qemu-user
               just
               pinact

@@ -19,16 +19,17 @@
 //! stub's own ELF header and refuses payloads whose machines disagree.
 
 const std = @import("std");
+const assert = std.debug.assert;
+const elf = std.elf;
+const Wyhash = std.hash.Wyhash;
 const Io = std.Io;
 const mem = std.mem;
-const testing = std.testing;
 const Allocator = mem.Allocator;
-const elf = std.elf;
-const assert = std.debug.assert;
+const testing = std.testing;
 const zon = std.zon;
-const Wyhash = std.hash.Wyhash;
 
 const cli = @import("cli");
+
 const format = @import("format.zig");
 const stdio = @import("stdio.zig");
 const stderr = stdio.err;
@@ -886,7 +887,7 @@ fn loadVariants(
 /// Streaming hash of an open file from its current position to EOF.
 fn hashFile(io: Io, file: Io.File) !u64 {
     var fr = file.reader(io, &.{});
-    var hasher = Wyhash.init(0);
+    var hasher: Wyhash = .init(0);
     var buf: [16384]u8 = undefined;
     while (true) {
         const amt = try fr.interface.readSliceShort(&buf);
@@ -1058,7 +1059,7 @@ fn streamPayload(io: Io, config_dir: Io.Dir, w: *Io.Writer, ref: PayloadRef) !vo
     defer file.close(io);
 
     var fr = file.reader(io, &.{});
-    var hasher = Wyhash.init(0);
+    var hasher: Wyhash = .init(0);
     var buf: [32768]u8 = undefined;
     var total: u64 = 0;
     while (true) {

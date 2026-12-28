@@ -5,6 +5,7 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const stringToEnum = std.meta.stringToEnum;
+
 const cli = @import("cli");
 
 const inspect = @import("inspect.zig");
@@ -24,7 +25,7 @@ pub fn main(init: std.process.Init) !u8 {
 
     defer stdio.flush();
 
-    var args = try cli.Args.initAllocator(init.minimal.args, arena);
+    var args: cli.Args = try .initAllocator(init.minimal.args, arena);
     defer args.deinit();
 
     const cmd = switch (args.next() orelse return usageExit()) {

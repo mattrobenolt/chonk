@@ -18,8 +18,8 @@
 //! XCR0.
 
 const std = @import("std");
-const linux = std.os.linux;
 const elf = std.elf;
+const linux = std.os.linux;
 const builtin = @import("builtin");
 const build_options = @import("build_options");
 
