@@ -38,6 +38,7 @@
           formatter = pkgs.nixfmt-tree;
 
           devShells.default = pkgs.mkShell {
+            inputsFrom = [ baskingspot.devShells.${system}.shed ];
             packages = with pkgs; [
               toolchain.complete
               qemu-user
